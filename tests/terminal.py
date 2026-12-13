@@ -66,6 +66,13 @@ def exercise(key, on, mouse=False):
         assert b"\x1b[?1000h" in output and b"\x1b[?1000l" in output
         assert found("bye",output.split(b"\x1b[?1000l")[-1])
         assert b"rtl9201" not in output
+        assert b";2H.---------'" in output
+        assert b";54H'" + b"-"*26 + b"\x1b" in output
+        assert b"X-----'" in output
+        if on and not mouse:
+            assert b";35H'" + b"-"*17 + b"\x1b" in output
+        else:
+            assert b";2H.------]=" in output
         if mouse:
             prompt=output.split(b"\x1b[?1000h")[1].split(b"\x1b[?1000l")[0]
             assert (prompt.index("●".encode()) < prompt.index("○".encode())) == on

@@ -78,7 +78,7 @@ static const char *const enclosure[] = {
     "  /____________/  /",
     "  | *   [__]   | /",
     "  '------|-----'",
-    "         '--------[="
+    ""
 };
 static const char *const small_pup[] = {
     "       _.-~~-._",
@@ -99,7 +99,7 @@ static const char *const small_case[] = {
     "  /_______/ /",
     "  | *  =  |/",
     "  '----|--'",
-    "       '--[=",
+    "",
     ""
 };
 
@@ -119,10 +119,8 @@ static void portrait(int top, int width, bool large, bool blink, bool light, boo
             if (large && i==7) dog=" | |  --    ||    --  | |";
             if (!large && i==3) dog=" ( ==( -  )(  - )== )";
         }
-        if (stage==INSERT) {
-            if (i==(large?12:6)) box=large?"  '------------'":"  '-------'";
-            if (i==(large?13:7)) box=large?"            [=------":"       [=---";
-        }
+        if (stage==INSERT && i==(large?12:6))
+            box=large?"  '------------'":"  '-------'";
         printf("\033[%d;%dH%s",top+i,dog_x,fur);
         for (int x=0; dog[x]; x++) {
             bool lens = large ? i>=4 && i<=9 && (i==6 || (x>=3 && x<=21)) &&
@@ -141,6 +139,22 @@ static void portrait(int top, int width, bool large, bool blink, bool light, boo
             else putchar(*box);
         }
     }
+    // Curl toward the left margin, then cross beneath the paws to the right edge.
+    int port=left+(large?9:7);
+    int bend=top+(large?15:8);
+    int loop=width*2/3;
+    if (stage!=INSERT)
+        for (int y=top+(large?13:7);y<bend;y++) printf("\033[%d;%dH|",y,port);
+    printf("\033[%d;2H.",bend);
+    for (int x=3;x<port-(stage==INSERT?3:0);x++) putchar('-');
+    printf("%s",stage==INSERT?"]=":"'");
+    printf("\033[%d;1H(\033[%d;%dH.----.",bend+1,bend+1,loop+1);
+    printf("\033[%d;2H'",bend+2);
+    for (int x=3;x<loop;x++) putchar('-');
+    printf("X-----'");
+    printf("\033[%d;%dH'",bend+3,loop+1);
+    for (int x=loop+2;x<=width;x++) putchar('-');
+
 }
 
 // Published under lock with each frame so clicks follow terminal resizes.
@@ -207,7 +221,7 @@ static void draw(bool force) {
     bool large = w>=58 && h>=21;
     bool medium = w>=40 && h>=14;
     int rows = large?16:medium?9:1;
-    int top = (h-rows-3)/2+1;
+    int top = (h-rows-(medium?5:3))/2+1;
     const char *text=speech;
     const char *plain="\033[0m";
     static int prev_w,prev_h,prev_state;
@@ -231,7 +245,7 @@ static void draw(bool force) {
     }
     int dog_x=(w-(large?25:21))/2+1;
     if (dog_x<(large?26:17)) dog_x=large?26:17;
-    top += rows + 1;
+    top += rows + (medium?3:1);
     printf("\033[1m");
     int limit = w > 6 ? w-4 : 1;
     while (*text && top <= h) {
