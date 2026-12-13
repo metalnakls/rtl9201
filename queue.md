@@ -8,8 +8,8 @@
    - Added `led on` to restore the tested LED value. Both directions passed simulation against the verified image pair. The README follows the lowercase style with one line per file.
 2. **Installed disks** — Done · Codex · 2026-12-13
    - Accept any single SATA disk in a supported case. The command authorizes a normal unmount. Refuse active backups, ambiguous disks and busy volumes. Never force. The Mac unmounted the installed BarraCuda and completed the already-off path. The HDD remounted with UNMAP enabled and zero reported I/O errors. Live programming used an empty case.
-3. **Terminal flow** — In progress · Codex · 2026-12-13
-   - The live reconnect check and both terminal layouts passed. The test now accepts wrapped messages. The pup’s name is hidden. Rework the glasses, pup and case.
+3. **Terminal flow** — Done · Codex · 2026-12-13
+   - The live reconnect check and both terminal layouts passed. The test now accepts wrapped messages. The pup’s name is hidden. Redrew the round glasses and bandana alongside the animated enclosure. Verified wide, compact and narrow layouts plus both answers.
 4. **Messages** — Done · Codex · 2026-12-13
    - Edit steps.md and rebuild to change the embedded messages. Leave concurrent editorial changes intact.
 

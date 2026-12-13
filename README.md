@@ -38,6 +38,8 @@ the original image goes in `/var/root/Library/Application Support/rtl9201/`. its
 
 ## build
 
+edit [steps.md](steps.md) to change the messages. keep the headings and placeholders. rebuild with `make` to embed the changes.
+
 run `make test` for offline tests. `make verify` builds and checks the Universal binary for Apple silicon and Intel Macs running macOS 12 or later. run the commands above from `build/`.
 
 the local build is ad hoc signed. for a compatibility check append `--dry-run`. it still unmounts the disk but skips the flash write and reconnect wizard.

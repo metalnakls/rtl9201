@@ -147,11 +147,14 @@ static bool same_target(io_service_t device, Target t, bool *mounted, Error *e) 
 }
 
 static bool prepare(io_service_t service, Target t, Error *e) {
-    if (!t.identity) return true;
+    if (!t.identity) {
+        bool mounted = false;
+        return same_target(service,t,&mounted,e) && !mounted;
+    }
     bool mounted=false;
     if (!backup_idle(e) || !same_target(service,t,&mounted,e) || interrupted) return false;
     if (mounted) {
-        char status[120];
+        char status[512];
         snprintf(status,sizeof(status),STEP_UNMOUNT,t.disk);
         say(status);
         NSString *bsd=[NSString stringWithUTF8String:t.disk];

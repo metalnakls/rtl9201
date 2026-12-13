@@ -8,6 +8,8 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <poll.h>
+#include <locale.h>
+#include <wchar.h>
 #include <unistd.h>
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -16,9 +18,125 @@ static enum { WORK, REMOVE, INSERT, ANSWER } stage;
 static bool enabled, quit, active;
 static char speech[512];
 
-static void line(int row, int width, const char *s, int length) {
-    if (length < 0) length = (int)strlen(s);
-    printf("\033[%d;%dH%s", row, width > length ? (width-length)/2+1 : 1, s);
+// Work in terminal cells. Editorial text can contain multibyte characters.
+static int cells(const char *text, int limit, size_t *bytes) {
+    mbstate_t state = {0};
+    int used=0;
+    size_t i=0;
+    while (text[i]) {
+        wchar_t wc;
+        size_t n=mbrtowc(&wc,text+i,MB_CUR_MAX,&state);
+        if (n==(size_t)-1 || n==(size_t)-2) break;
+        int width=wcwidth(wc);
+        if (width<0 || width>limit-used) break;
+        used+=width;
+        i+=n;
+    }
+    *bytes=i;
+    return used;
+}
+
+static void line(int row, int width, const char *s) {
+    int length;
+    size_t bytes;
+    length=cells(s,width-1,&bytes);
+    printf("\033[%d;%dH%.*s", row, width > length ? (width-length)/2+1 : 1, (int)bytes, s);
+}
+
+static const char *const pup[] = {
+    "            _..-~^~-.._",
+    "        .-~'  /   \\    '~.",
+    "     .-'    .'     '      '-.",
+    "   .'                        '.",
+    "  /   .-\"\"\"\"-.      .-\"\"\"\"-.    \\",
+    " /  .'  /     '. .'     /  '.   \\",
+    "( ==|    .@    |-|    @.    |==  )",
+    " )  |    @@    | |    @@    |   (",
+    "(   '.        /___\\        .'    )",
+    " \\    '-.__.-'(@@@)'-.__.-'     /",
+    "  '._    .    '---'    .    _.'",
+    "     '~._  '-._/ \\_.-'  _.~'",
+    "        /'~-._______.-~'\\",
+    "       (   . \\+ + +/ .   )",
+    "        \\  |  \\ + /  |  /",
+    "        (_._)  '-'  (_._)"
+};
+static const char *const enclosure[] = {
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "        _____________",
+    "       /            /|",
+    "      /            / |",
+    "     /  rtl9201   /  /",
+    "    /            /  /",
+    "   /            /  /",
+    "  /____________/  /",
+    "  | *   [__]   | /",
+    "  '------|-----'",
+    "         '--------[="
+};
+static const char *const small_pup[] = {
+    "       _.-~~-._",
+    "    .-'        '-.",
+    "  .'  .--.  .--.  '.",
+    " ( ==( o  )(  o )== )",
+    "  )   '--'@@'--'   (",
+    "  '._     ww     _.'",
+    "     '~-.____.-~'",
+    "     (_)\\ :: /(_)",
+    "     (_/ '--' \\_)"
+};
+static const char *const small_case[] = {
+    "",
+    "",
+    "    ________",
+    "   /       /|",
+    "  /_______/ /",
+    "  | *  =  |/",
+    "  '----|--'",
+    "       '--[=",
+    ""
+};
+
+static void portrait(int top, int width, bool large, bool blink, bool light, bool color) {
+    const char *sky = color ? "\033[1;38;5;117m" : "";
+    const char *rose = color ? "\033[38;5;211m" : "";
+    const char *reset = "\033[0m";
+    int left = (width - (large ? 60 : 37))/2 + 1;
+    for (int i=0; i<(large?16:9); ++i) {
+        const char *dog = large ? pup[i] : small_pup[i];
+        const char *box = large ? enclosure[i] : small_case[i];
+        if (blink) {
+            if (large && i==6) dog="( ==|          |-|          |==  )";
+            if (large && i==7) dog=" )  |    --    | |    --    |   (";
+            if (!large && i==3) dog=" ( ==( -  )(  - )== )";
+        }
+        if (stage==INSERT) {
+            if (i==(large?14:6)) box=large?"  '------------'":"  '-------'";
+            if (i==(large?15:7)) box=large?"            [=------":"       [=---";
+        }
+        printf("\033[%d;%dH",top+i,left);
+        for (int x=0; dog[x]; x++) {
+            bool lens = large ? i>=4 && i<=9 && x>=2 && x<=30 &&
+                !(i>=8 && x>=14 && x<=18) : i>=2 && i<=4 && x>=3 && x<=17;
+            bool scarf = large ? i>=13 && x>=13 && x<=19 : i>=7 && x>=8 && x<=13;
+            if (dog[x]=='@' || (i==6 && dog[x]=='.') ||
+                (blink && i==7 && dog[x]=='-') || (!large && i==3 && (dog[x]=='o'||dog[x]=='-')))
+                lens=false;
+            if (dog[x]!=' ' && (lens || scarf))
+                printf("%s%c%s",lens ? sky : rose,dog[x],reset);
+            else putchar(dog[x]);
+        }
+        printf("\033[%dG",left+(large ? 38 : 25));
+        for (; *box; box++) {
+            if (*box=='*') printf("%s%s%s",light?sky:"",light?"*":".",reset);
+            else putchar(*box);
+        }
+    }
 }
 
 static void draw(unsigned tick) {
@@ -26,80 +144,52 @@ static void draw(unsigned tick) {
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &size);
     int w = size.ws_col ?: 80, h = size.ws_row ?: 24;
     bool blink = tick%43 == 31 || tick%43 == 32 || tick%43 == 37;
-    bool light = stage == WORK ? (!enabled && (tick/4)%2) : enabled;
-    bool color = !getenv("NO_COLOR");
-    const char *blue = color ? "\033[38;5;117m" : "";
-    const char *pink = color ? "\033[38;5;211m" : "";
-    const char *plain = "\033[0m";
-    const char *face[] = {
-        "       .~^~^~.       ",
-        "    .~'   ~   '~.    ",
-        " .-:             :-. ",
-        " /  .---.   .---.  \\ ",
-        blink ? "=| (  -  )=(  -  ) |=" :
-                "=| (  o  )=(  o  ) |= ",
-        "(   '---'   '---'   )",
-        " '~.     (@)     .~' ",
-        "    '~..  w  ..~'    ",
-        "      \\ '---' /      ",
-        "     ( )\\ v /( )     ",
-        "     (_/ '-' \\_)     "
-    };
-    const char *box[] = {
-        "", "", " .-----------.  ", "/___________/|  ",
-        "|           ||  ", "|  RTL9201  ||  ", "|           ||  ",
-        "|           ||  ", "|___________|/  ",
-        stage == INSERT ? "         .--[=  " : "      |         ",
-        stage == INSERT ? "         '----  " : "      '-----[=  "
-    };
-    const char *text = speech;
-    if (w < 20 || h < 6) {
-        printf("\033[0m\033[2J");
-        line(1,w,STEP_RESIZE,6);
+    bool light = stage == WORK ? (!enabled && (tick/4)%2) : stage!=INSERT && enabled;
+    bool large = w>=64 && h>=21;
+    bool medium = w>=40 && h>=14;
+    int rows = large?16:medium?9:1;
+    int top = (h-rows-3)/2+1;
+    const char *text=speech;
+    const char *plain="\033[0m";
+    static int prev_w,prev_h,prev_state;
+    static bool prev_blink,prev_light;
+    if (tick && w==prev_w && h==prev_h && prev_blink==blink &&
+        prev_light==light && prev_state==(int)stage) return;
+    prev_w=w; prev_h=h; prev_blink=blink; prev_light=light; prev_state=stage;
+    printf("\033[0m\033[2J");
+    if (w<20 || h<6) {
+        line(1,w,STEP_RESIZE);
         fflush(stdout);
         return;
     }
-    bool wide = w >= 46 && h >= 17;
-    int rows = wide ? 15 : (h >= 7 ? 5 : 4);
-    int top = h > rows ? (h-rows)/2+1 : 1;
-    printf("\033[0m\033[2J");
-    if (wide) {
-        for (int i=0; i<11; ++i) {
-            printf("\033[%d;%dH%s%s%s", top+i, (w-43)/2+1,
-                   i==3 || i==4 || i==5 ? blue : i==9 ? pink : "", face[i], plain);
-            if (i == 7)
-                printf("\033[%dG| %s%s%s         ||", (w-43)/2+28,
-                       light ? blue : "", light ? "*" : ".", plain);
-            else printf("\033[%dG%s", (w-43)/2+28,box[i]);
-        }
-        top += 11;
-    } else if (h >= 7) {
+    if (medium) portrait(top,w,large,blink,light,!getenv("NO_COLOR"));
+    else {
         char compact[64];
-        snprintf(compact,sizeof(compact),"%s  [%c]",blink?"( - )=( - )":"( o )=( o )",light?'*':'.');
-        line(top++,w,compact,-1);
+        snprintf(compact,sizeof(compact),"%s  [%c]",blink?"(-)@(-)":"(o)@(o)",light?'*':'.');
+        line(top,w,compact);
     }
-    if (h >= 7) {
-        ++top;
-    }
+    top += rows + 1;
     printf("\033[1m");
     int limit = w > 6 ? w-4 : 1;
     while (*text && top <= h) {
-        int n=(int)strlen(text);
-        if (n>limit) {
-            n=limit;
-            while (n && text[n]!=' ') --n;
-            if (!n) n=limit;
+        size_t n;
+        cells(text,limit,&n);
+        if (!n) break;
+        if (text[n]) {
+            size_t end=n;
+            while (end && text[end]!=' ') --end;
+            if (end) n=end;
         }
         char part[sizeof(speech)];
         memcpy(part,text,(size_t)n);
         part[n]=0;
-        line(top++,w,part,n);
+        line(top++,w,part);
         text+=n;
         while (*text==' ') text++;
     }
     printf("%s",plain);
     if (stage == ANSWER && top <= h)
-        line(top,w,STEP_ANSWERS,-1);
+        line(top,w,STEP_ANSWERS);
     fflush(stdout);
 }
 
@@ -117,6 +207,7 @@ static void *paint(void *unused) {
 }
 
 void screen_start(bool on) {
+    setlocale(LC_CTYPE,"en_US.UTF-8");
     enabled=on;
     if (!isatty(STDOUT_FILENO) || !isatty(STDIN_FILENO)) return;
     setvbuf(stdout,NULL,_IOFBF,16384);

@@ -36,7 +36,7 @@ def exercise(key, on):
             elapsed = time.monotonic() - start
             assert elapsed < 9
             if on and elapsed > 0.6:
-                resize(36, 10)
+                resize(36, 10) if elapsed > 2 else resize(52, 18)
             if select.select([master], [], [], 0.15)[0]:
                 output.extend(os.read(master, 8192))
             if found("answers", output) and not sent:
@@ -51,8 +51,10 @@ def exercise(key, on):
         assert found("unplug",output) and found("reconnect",output)
         assert found("confirm_on" if on else "confirm_off",output)
         assert (b"answer=1" if key == b"y" else b"answer=0") in output
+        if on:
+            assert b"(o)@(o)" in output and b"/_______/" in output
         if not on:
-            assert b"(  -  )" in output and b"(  o  )" in output
+            assert b"    --    " in output and b"    @@" in output
             before, after = output.split(labels["unplug"].encode(), 1)
             assert b"*" in before and b"*" not in after
         print("PASS  terminal", key.decode(), "on" if on else "off")
