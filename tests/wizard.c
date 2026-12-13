@@ -1,4 +1,5 @@
 #include "wizard.h"
+#include "steps.h"
 #include <stdio.h>
 #include <unistd.h>
 
@@ -6,8 +7,12 @@ int main(int argc, char **argv) {
     (void)argv;
     volatile sig_atomic_t cancel=0;
     screen_start(argc>1);
-    say("I'm reading the case twice");
-    usleep(3800000);
+    say(STEP_FIND);
+    usleep(1300000);
+    say(STEP_READ);
+    usleep(1200000);
+    say(STEP_VERIFY);
+    usleep(1300000);
     unplug(argc==1);
     usleep(250000);
     reconnect();

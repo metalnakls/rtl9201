@@ -18,7 +18,7 @@ def found(key, output):
     return b" ".join(labels[key].encode().split()) in b" ".join(flat.split())
 
 
-def exercise(key, on):
+def exercise(key, on, mouse=False):
     master, slave = pty.openpty()
     initial = termios.tcgetattr(slave)
 
@@ -26,8 +26,11 @@ def exercise(key, on):
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
 
     resize(80, 24)
+    env = os.environ.copy()
+    env.pop("NO_COLOR",None)
+    if on and not mouse: env["NO_COLOR"]="1"
     proc = subprocess.Popen(["build/wizard-test"] + (["on"] if on else []),
-                            stdin=slave, stdout=slave, stderr=slave)
+                            env=env, stdin=slave, stdout=slave, stderr=slave)
     start = time.monotonic()
     output = bytearray()
     sent = False
@@ -35,12 +38,21 @@ def exercise(key, on):
         while proc.poll() is None:
             elapsed = time.monotonic() - start
             assert elapsed < 9
-            if on and elapsed > 0.6:
+            if on and not mouse and elapsed > 0.6:
                 resize(36, 10) if elapsed > 2 else resize(52, 18)
             if select.select([master], [], [], 0.15)[0]:
                 output.extend(os.read(master, 8192))
-            if found("answers", output) and not sent:
-                os.write(master, key)
+            if b"[n]" in output and not sent:
+                if mouse:
+                    import re
+                    match=re.search(rb"\x1b\[(\d+);(\d+)H\[y\]",output)
+                    row,x=map(int,match.groups())
+                    row-=4
+                    x=17 if key==b"y" else 50
+                    os.write(master,b"\x1b[<0;1;1m")
+                    os.write(master,f"\x1b[<0;{x};{row}M\x1b[<0;{x};{row}m".encode())
+                else:
+                    os.write(master, key)
                 sent = True
         while select.select([master], [], [], 0)[0]:
             output.extend(os.read(master, 8192))
@@ -51,12 +63,21 @@ def exercise(key, on):
         assert found("already_set" if on else "unplug",output) and found("reconnect",output)
         assert found("confirm_on" if on else "confirm_off",output)
         assert (b"answer=1" if key == b"y" else b"answer=0") in output
-        if on:
+        assert b"\x1b[?1000h" in output and b"\x1b[?1000l" in output
+        assert found("bye",output.split(b"\x1b[?1000l")[-1])
+        assert b"rtl9201" not in output
+        if mouse:
+            prompt=output.split(b"\x1b[?1000h")[1].split(b"\x1b[?1000l")[0]
+            assert (prompt.index("●".encode()) < prompt.index("○".encode())) == on
+        if on and not mouse:
+            assert b"38;5;" not in output
             assert b"(o)@(o)" in output and b"/_______/" in output
         if not on:
-            assert b"    --    " in output and b"    @@" in output
+            import re
+            flat=re.sub(rb"\x1b\[[0-9;]*m", b"",output)
+            assert b"--" in flat and b"@@" in flat
             before, after = output.split(labels["unplug"].splitlines()[0].encode(), 1)
-            assert b"*" in before and b"*" not in after
+            assert "●".encode() in before and "●".encode() not in after.split(b"\x1b[?1000h")[0]
         print("PASS  terminal", key.decode(), "on" if on else "off")
     finally:
         if proc.poll() is None:
@@ -68,3 +89,5 @@ def exercise(key, on):
 
 exercise(b"y", False)
 exercise(b"n", True)
+exercise(b"y",False,True)
+exercise(b"n",True,True)

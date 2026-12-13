@@ -14,7 +14,7 @@ sudo ./rtl9201 led on
 
 the disk can stay inside. finish transfers first. the command unmounts the disk automatically and stops if Time Machine is running or the disk is busy.
 
-wait for очкаscii to tell you to unplug. plug back in when he asks. press `y` or `n` to confirm what the LED did.
+wait for очкаscii to tell you to unplug. plug back in when he asks. click an answer in terminals with mouse reporting or press `y` or `n` to confirm what the LED did.
 
 ## patch map
 
@@ -38,7 +38,7 @@ the original image goes in `/var/root/Library/Application Support/rtl9201/`. its
 
 ## build
 
-edit [steps.md](steps.md) to change the wizard prompts. other messages live in `src/messages.h`. keep the headings and placeholders. rebuild with `make` to embed the changes.
+edit [steps.md](steps.md) to change the wizard prompts. other messages live in `src/messages.h`. keep the headings and placeholders including `[y]` and `[n]`. rebuild with `make` to embed the changes.
 
 run `make test` for offline tests. `make verify` builds and checks the Universal binary for Apple silicon and Intel Macs running macOS 12 or later. run the commands above from `build/`.
 
