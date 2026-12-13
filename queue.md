@@ -19,8 +19,8 @@
 6. **Publication** — Done · Codex · 2026-12-13
    - Published cleaned main and v1.0 at 4848b9c with only the Universal binary attached. Verified the tag, download digest, help and successful temporary cleanup. No hardware run.
 
-7. **Portable launcher** — Local · Codex · 2026-12-13
-   - Tested the piped shell launcher with the v1.0 download and a help-only substitute for sudo. TTY access and cleanup passed. Public asset pending approval.
+7. **Separate launcher** — Cancelled · 2026-12-13
+   - Use only the existing rtl9201 executable. Never add a separate run file or launcher. Nothing extra was published.
 
 ## Ideas
 
