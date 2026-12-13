@@ -1,4 +1,20 @@
-// Command results, help and diagnostics. Wizard prompts live in steps.md.
+#pragma once
+
+// Wizard
+#define STEP_FIND "im   looking for  *woof*  drive"
+#define STEP_UNMOUNT "woof .. unmounting %s"
+#define STEP_READ "...."
+#define STEP_CHANGE "woof smart"
+#define STEP_VERIFY "i never byte"
+#define STEP_UNPLUG "unplug it"
+#define STEP_ALREADY_SET "we set it already\nun plug the drive"
+#define STEP_RECONNECT "NOW plug back in"
+#define STEP_CONFIRM_OFF "LED off now ?"
+#define STEP_CONFIRM_ON "LED works now ?"
+#define STEP_ANSWERS "[y] woof    [n] no"
+#define STEP_BYE "woof"
+
+// Results, help and diagnostics
 #define STEP_SUCCESS "LED %s and full flash verified"
 #define STEP_UNCHANGED "LED already %s and i didnt touch it"
 #define STEP_MISMATCH "LED is going crazy so im scared"

@@ -1,4 +1,4 @@
-#include "steps.h"
+#include "messages.h"
 #include "wizard.h"
 
 #include <stdio.h>

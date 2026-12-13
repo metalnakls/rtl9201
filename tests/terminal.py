@@ -7,13 +7,18 @@ import struct
 import subprocess
 import termios
 import time
-import sys
-sys.path.insert(0, "tools")
-from steps import read_steps
+import json
+import re
+from pathlib import Path
 
-labels = read_steps("steps.md")
+labels = {
+    key.lower(): json.loads(value)
+    for key, value in re.findall(r"^#define STEP_(\w+) (.+)$",
+                                 Path("src/messages.h").read_text(), re.M)
+}
+
+
 def found(key, output):
-    import re
     flat = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b" ", output)
     return b" ".join(labels[key].encode().split()) in b" ".join(flat.split())
 
@@ -44,7 +49,6 @@ def exercise(key, on, mouse=False):
                 output.extend(os.read(master, 8192))
             if b"[n]" in output and not sent:
                 if mouse:
-                    import re
                     match=re.search(rb"\x1b\[(\d+);(\d+)H\[y\]",output)
                     row,x=map(int,match.groups())
                     row-=4
@@ -80,7 +84,6 @@ def exercise(key, on, mouse=False):
             assert b"38;5;" not in output
             assert b"(o)@(o)" in output and b"/_______/" in output
         if not on:
-            import re
             flat=re.sub(rb"\x1b\[[0-9;]*m", b"",output)
             assert b"--" in flat and b"@@" in flat
             before, after = output.split(labels["unplug"].splitlines()[0].encode(), 1)

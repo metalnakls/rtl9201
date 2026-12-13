@@ -1,5 +1,5 @@
 #include "wizard.h"
-#include "steps.h"
+#include "messages.h"
 #include <stdio.h>
 #include <unistd.h>
 
