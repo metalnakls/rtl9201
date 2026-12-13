@@ -167,7 +167,7 @@ static bool clear_input(void *context, Error *e) {
     return [pipe clearStallWithError:&why] || usb_error(e, "Cannot clear input stall", why);
 }
 
-static Outcome run_usb(io_service_t service, bool dry_run, Error *e) {
+static Outcome run_usb(io_service_t service, bool on, bool dry_run, Error *e) {
     NSError *why = nil;
     IOUSBHostDevice *device = [[IOUSBHostDevice alloc] initWithIOService:service
         options:IOUSBHostObjectInitOptionsDeviceCapture queue:nil error:&why interestHandler:nil];
@@ -218,7 +218,7 @@ static Outcome run_usb(io_service_t service, bool dry_run, Error *e) {
         Pipes pipes = {input, output};
         Bus bus = {&pipes, bulk, clear_input, 0};
         Session session = {&bus, &rtl9201_vb, save_original, &interrupted, message};
-        return led_off(&session, dry_run, e);
+        return set_led(&session, on, dry_run, e);
     } @finally {
         input = nil;
         output = nil;
@@ -227,7 +227,7 @@ static Outcome run_usb(io_service_t service, bool dry_run, Error *e) {
     }
 }
 
-static int run(bool dry_run) {
+static int run(bool on, bool dry_run) {
     Error error = {0};
     io_service_t service = find_case(&error);
     if (!service) { message(error.text); return 1; }
@@ -253,18 +253,18 @@ static int run(bool dry_run) {
         message("Cannot prevent idle sleep during USB access.");
         return 1;
     }
-    Outcome outcome = run_usb(service, dry_run, &error);
+    Outcome outcome = run_usb(service, on, dry_run, &error);
     IOPMAssertionRelease(awake);
     IOObjectRelease(service);
     switch (outcome) {
         case VERIFIED:
-            puts("LED disabled. Full flash verified. Unplug the empty case for five seconds.");
+            printf("LED %s. Full flash verified. Unplug the case.\n", on ? "enabled" : "disabled");
             return 0;
-        case ALREADY_OFF:
-            puts("LED already disabled. No changes made.");
+        case ALREADY_SET:
+            printf("LED already %s. No changes made.\n", on ? "enabled" : "disabled");
             return 0;
         case WOULD_CHANGE:
-            puts("Compatible RTL9201. The LED can be disabled. No changes made.");
+            printf("Compatible RTL9201. The LED can be %s. No changes made.\n", on ? "enabled" : "disabled");
             return 0;
         case UNCERTAIN:
             message(error.text);
@@ -277,7 +277,7 @@ static int run(bool dry_run) {
 }
 
 static void usage(FILE *stream) {
-    fputs("Usage: sudo ./rtl9201 led off [--dry-run]\n"
+    fputs("Usage: sudo ./rtl9201 led off|on [--dry-run]\n"
           "Connect one empty RTL9201 enclosure. Remove the disk first.\n"
           "Checks firmware 1.34.29 and saves a recovery image before writing.\n"
           "Use --dry-run to check compatibility without saving or writing.\n", stream);
@@ -289,11 +289,12 @@ int main(int argc, char **argv) {
             usage(stdout);
             return 0;
         }
-        if ((argc != 3 && argc != 4) || strcmp(argv[1], "led") || strcmp(argv[2], "off") ||
+        if ((argc != 3 && argc != 4) || strcmp(argv[1], "led") ||
+            (strcmp(argv[2], "off") && strcmp(argv[2], "on")) ||
             (argc == 4 && strcmp(argv[3], "--dry-run"))) {
             usage(stderr);
             return 64;
         }
-        return run(argc == 4);
+        return run(!strcmp(argv[2], "on"), argc == 4);
     }
 }

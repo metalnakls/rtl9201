@@ -40,7 +40,7 @@ void digest(const uint8_t *, size_t, char out[HASH_LEN + 1]);
 
 // The caller passes a storage implementation, never a firmware file or address.
 typedef bool (*SaveOriginal)(const uint8_t *, const char *, const char *, Error *);
-typedef enum { FAILED, ALREADY_OFF, WOULD_CHANGE, VERIFIED, UNCERTAIN } Outcome;
+typedef enum { FAILED, ALREADY_SET, WOULD_CHANGE, VERIFIED, UNCERTAIN } Outcome;
 typedef struct {
     Bus *bus;
     const Profile *profile;
@@ -49,6 +49,6 @@ typedef struct {
     void (*progress)(const char *);
 } Session;
 
-Outcome led_off(Session *, bool dry_run, Error *);
+Outcome set_led(Session *, bool on, bool dry_run, Error *);
 bool save_at(int directory, const uint8_t *, const char *, const char *, Error *);
 bool save_original(const uint8_t *, const char *, const char *, Error *);

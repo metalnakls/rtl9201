@@ -3,11 +3,13 @@
 ## Work
 
 1. **Native macOS LED command** — In progress · Codex · 2026-12-13
-   - Approved scope is a portable project-local `rtl9201` binary for Apple silicon and Intel. Use direct USB with an empty enclosure and no network dependency.
-   - Folder move verified. Implemented the bulk transfer checks, configuration parser, private recovery and one-byte transaction. No TRIM changes.
-   - The offline simulator passed sanitizer tests and reproduced the hardware-verified image pair. A live populated case was refused before USB capture.
-   - Both architectures and local signatures passed verification. The empty case completed a read-only Mac run and reported the LED already off.
-   - Next step is the approved live Mac write test with the empty case. No publication or installation.
+   - The project moved with history intact. The Universal CLI uses direct USB and stays in the project. No installation or publication.
+   - Verified an empty enclosure on the Mac. The original LED setting was restored and the LED came on. The CLI then disabled it and verified all 512 KiB. The LED stayed off across a power cycle. TRIM is unchanged.
+   - Added `led on` to restore the tested LED value. Verify both directions with the simulator and the private image pair.
+2. **Installed disks** — Approved · Codex · 2026-12-13
+   - Accept any single SATA disk in a supported case. The command authorizes a normal unmount. Refuse active backups, ambiguous disks and busy volumes. Never force. Test the physical and APFS volume paths.
+3. **Terminal flow** — Approved · Codex · 2026-12-13
+   - Center очкаscii and the current action. Wait for a physical disconnect then ask for reconnection and visual confirmation. No fixed unplug delay. Verify resizing, cancellation, both LED directions and failure states.
 
 ## Ideas
 

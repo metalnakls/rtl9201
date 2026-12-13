@@ -15,6 +15,7 @@ static Profile profile;
 static char code[65], header[65];
 static size_t led;
 static volatile sig_atomic_t stopped;
+static bool turn_on;
 
 typedef enum {
     NORMAL, DISK, WRONG_NAME, SENSE, SHORT_SENSE, BOOT, RELEASE_BAD, FLASH_BAD,
@@ -225,7 +226,7 @@ static void expect(Outcome want, bool dry_run) {
     Bus bus = {&dev, bulk, clear_input, 0};
     Session session = {&bus, &profile, save, &stopped, NULL};
     Error error = {0};
-    Outcome actual = led_off(&session, dry_run, &error);
+    Outcome actual = set_led(&session, turn_on, dry_run, &error);
     if (actual != want)
         fprintf(stderr, "fault %d: wanted %d got %d (%s)\n",dev.fault,want,actual,error.text);
     assert(actual == want);
@@ -233,7 +234,7 @@ static void expect(Outcome want, bool dry_run) {
         assert(dev.enables == 1 && dev.latches == 1 && dev.programs == 1);
         assert(!memcmp(expected, dev.image, FLASH_SIZE));
         assert(dev.reads == 1540);
-    } else if (want == ALREADY_OFF || want == WOULD_CHANGE) {
+    } else if (want == ALREADY_SET || want == WOULD_CHANGE) {
         assert(!dev.saves && !dev.enables && !dev.latches && !dev.programs);
     } else {
         assert(*error.text);
@@ -285,10 +286,26 @@ static void test_recovery(void) {
     puts("PASS  recovery persistence, collisions and symlinks");
 }
 
-static void check_pair(void) {
+static void direction(void) {
     reset(NORMAL); expect(WOULD_CHANGE, true);
     reset(NORMAL); expect(VERIFIED, false);
-    reset(NORMAL); memcpy(dev.image, expected, FLASH_SIZE); expect(ALREADY_OFF, false);
+    reset(NORMAL); memcpy(dev.image, expected, FLASH_SIZE); expect(ALREADY_SET, false);
+}
+
+static void reverse_pair(void) {
+    for (size_t i = 0; i < FLASH_SIZE; ++i) {
+        uint8_t tmp = original[i];
+        original[i] = expected[i];
+        expected[i] = tmp;
+    }
+    turn_on = !turn_on;
+}
+
+static void check_pair(void) {
+    direction();
+    reverse_pair();
+    direction();
+    reverse_pair();
 }
 
 int main(int argc, char **argv) {

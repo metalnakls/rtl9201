@@ -147,7 +147,7 @@ static bool led_offset(const Profile *profile, const uint8_t *image, size_t *led
     return true;
 }
 
-static Outcome execute(Session *s, bool dry_run, uint8_t *first, uint8_t *other, Error *e) {
+static Outcome execute(Session *s, bool on, bool dry_run, uint8_t *first, uint8_t *other, Error *e) {
     if (cancelled(s, e) || !empty_case(s->bus, e) || !identify(s->bus, e)) return FAILED;
     progress(s, "Reading the empty RTL9201 enclosure twice…");
     if (!read_region(s, 0, FLASH_SIZE, first, false, e) ||
@@ -158,11 +158,12 @@ static Outcome execute(Session *s, bool dry_run, uint8_t *first, uint8_t *other,
     }
     size_t led = 0;
     if (!led_offset(s->profile, first, &led, e)) return FAILED;
-    if (!first[led]) return ALREADY_OFF;
+    const uint8_t target = on ? 3 : 0;
+    if (first[led] == target) return ALREADY_SET;
     if (dry_run) return WOULD_CHANGE;
     char before[HASH_LEN+1], after[HASH_LEN+1];
     digest(first, FLASH_SIZE, before);
-    other[led] = 0;
+    other[led] = target;
     digest(other, FLASH_SIZE, after);
     if (cancelled(s, e) || !s->save(first, before, after, e)) return FAILED;
 
@@ -198,13 +199,13 @@ static Outcome execute(Session *s, bool dry_run, uint8_t *first, uint8_t *other,
     return VERIFIED;
 }
 
-Outcome led_off(Session *s, bool dry_run, Error *e) {
+Outcome set_led(Session *s, bool on, bool dry_run, Error *e) {
     uint8_t *images = malloc(2 * FLASH_SIZE);
     if (!images) {
         fail(e, "Could not allocate memory for verification.");
         return FAILED;
     }
-    Outcome outcome = execute(s, dry_run, images, images + FLASH_SIZE, e);
+    Outcome outcome = execute(s, on, dry_run, images, images + FLASH_SIZE, e);
     free(images);
     return outcome;
 }

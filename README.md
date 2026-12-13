@@ -1,12 +1,27 @@
-# rtl9201
+# killing the LED on rtl9201
 
-Turn off the activity LED on a supported Realtek RTL9201 USB to SATA enclosure using a Mac.
+on a Mac with one supported empty case connected over USB
 
-## How it works
+```sh
+sudo ./rtl9201 led off
+```
 
-- `src/main.m` selects a single empty enclosure through IOKit and owns USB capture and release. It never ejects storage.
-- `src/transport.c` finds the bulk-only endpoints and checks command status and transfer sizes.
-- `src/firmware.c` checks the controller and reads its entire flash twice. The LED setting is the only byte it can change.
-- `src/recovery.c` saves the original locally and verifies it before programming. The command verifies all 512 KiB after programming.
+to bring it back
 
-Run `make test` to check the protocol and firmware transaction without USB hardware. Run `make` to produce the Universal binary.
+```sh
+sudo ./rtl9201 led on
+```
+
+## patch map
+
+| Setting | Off | On |
+| --- | --- | --- |
+| `LED` (tag `09`) | `00` | `03` |
+
+tested on a Realtek RTL9201 with USB ID `0bda:9201` and firmware `1.34.29`. the LED byte was at `0x4846` on this board. the tool locates it in the settings on each case. TRIM is unchanged.
+
+## how it works
+
+`src/main.m` selects the case and owns USB capture. `src/transport.c` checks the bulk transfers. `src/firmware.c` checks the firmware and LED layout. `src/recovery.c` saves the original before programming. the tool reads the entire 512 KiB twice before writing and verifies every byte afterward.
+
+run `make test` for offline tests. `make verify` builds and checks the Universal binary in `build/`.

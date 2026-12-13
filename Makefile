@@ -29,5 +29,5 @@ verify: build/rtl9201
 	lipo $< -verify_arch arm64
 	lipo $< -verify_arch x86_64
 	./$< --help
-	@./$< led on >/dev/null 2>&1; test $$? -eq 64
+	@./$< led blink >/dev/null 2>&1; test $$? -eq 64
 	@./$< led off --force >/dev/null 2>&1; test $$? -eq 64
