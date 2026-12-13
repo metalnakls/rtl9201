@@ -32,13 +32,13 @@ def read_steps(path):
                 steps[key] = []
         elif key and line.strip():
             steps[key].append(line.strip())
-    return {k: " ".join(v) for k, v in steps.items()}
+    return {k: "\n".join(v) for k, v in steps.items()}
 
 
 def compile_steps(steps):
     for key, text in steps.items():
         fields = FORMATS.get(key, [])
-        if not text or not text.isprintable() or len(text.encode()) > 380:
+        if not text or not text.replace("\n","").isprintable() or len(text.encode()) > 380:
             raise ValueError(f"check text under {key}")
         if re.findall(r"\{[^}]*\}", text) != [pair[0] for pair in fields]:
             raise ValueError(f"keep placeholders in order under {key}")

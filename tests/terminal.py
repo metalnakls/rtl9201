@@ -48,14 +48,14 @@ def exercise(key, on):
         assert initial == termios.tcgetattr(slave)
         assert b"\x1b[?1049h" in output and b"\x1b[?1049l" in output
         assert "очкаscii".encode() not in output
-        assert found("unplug",output) and found("reconnect",output)
+        assert found("already_set" if on else "unplug",output) and found("reconnect",output)
         assert found("confirm_on" if on else "confirm_off",output)
         assert (b"answer=1" if key == b"y" else b"answer=0") in output
         if on:
             assert b"(o)@(o)" in output and b"/_______/" in output
         if not on:
             assert b"    --    " in output and b"    @@" in output
-            before, after = output.split(labels["unplug"].encode(), 1)
+            before, after = output.split(labels["unplug"].splitlines()[0].encode(), 1)
             assert b"*" in before and b"*" not in after
         print("PASS  terminal", key.decode(), "on" if on else "off")
     finally:

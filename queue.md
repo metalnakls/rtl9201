@@ -11,7 +11,7 @@
 3. **Terminal flow** — Done · Codex · 2026-12-13
    - The live reconnect check and both terminal layouts passed. The test now accepts wrapped messages. The pup’s name is hidden. Redrew the round glasses and bandana alongside the animated enclosure. Verified wide, compact and narrow layouts plus both answers.
 4. **Messages** — Done · Codex · 2026-12-13
-   - Edit steps.md and rebuild to change the embedded messages. Leave concurrent editorial changes intact.
+   - Edit steps.md and rebuild to change the embedded messages. Manual line breaks are preserved. Leave concurrent editorial changes intact.
 
 ## Ideas
 

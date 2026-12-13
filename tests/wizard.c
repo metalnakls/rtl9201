@@ -8,7 +8,7 @@ int main(int argc, char **argv) {
     screen_start(argc>1);
     say("I'm reading the case twice");
     usleep(3800000);
-    unplug(true);
+    unplug(argc==1);
     usleep(250000);
     reconnect();
     usleep(250000);

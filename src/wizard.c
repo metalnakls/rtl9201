@@ -175,7 +175,7 @@ static void draw(unsigned tick) {
         size_t n;
         cells(text,limit,&n);
         if (!n) break;
-        if (text[n]) {
+        if (text[n] && text[n]!='\n') {
             size_t end=n;
             while (end && text[end]!=' ') --end;
             if (end) n=end;
@@ -185,7 +185,7 @@ static void draw(unsigned tick) {
         part[n]=0;
         line(top++,w,part);
         text+=n;
-        while (*text==' ') text++;
+        while (*text==' ' || *text=='\n') text++;
     }
     printf("%s",plain);
     if (stage == ANSWER && top <= h)
