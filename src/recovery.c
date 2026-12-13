@@ -1,3 +1,4 @@
+#include "steps.h"
 #include "rtl.h"
 
 #include <errno.h>
@@ -44,7 +45,7 @@ bool save_at(int directory, const uint8_t *image, const char *before, const char
     digest(image, FLASH_SIZE, computed);
     if (strcmp(before, computed) || strlen(after) != HASH_LEN ||
         strspn(after, "0123456789abcdef") != HASH_LEN)
-        return fail(e, "Invalid recovery digest.");
+        return fail(e, "%s", STEP_RECOVERY_1);
     filename(name, before, after);
     int flags = O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK;
     int fd = openat(directory, name, flags | O_WRONLY | O_CREAT | O_EXCL, 0600);
@@ -58,28 +59,28 @@ bool save_at(int directory, const uint8_t *image, const char *before, const char
         }
         bool synced = used == FLASH_SIZE && fcntl(fd, F_FULLFSYNC) == 0;
         if (close(fd) || !synced || fsync(directory))
-            return fail(e, "Could not persist the recovery file. Flash untouched.");
+            return fail(e, "%s", STEP_RECOVERY_2);
     } else if (errno != EEXIST) {
-        return fail(e, "Cannot create recovery file (%s).", strerror(errno));
+        return fail(e, STEP_RECOVERY_3, strerror(errno));
     }
     fd = openat(directory, name, flags | O_RDONLY);
-    if (fd < 0) return fail(e, "Cannot reopen the recovery file.");
+    if (fd < 0) return fail(e, "%s", STEP_RECOVERY_4);
     bool ok = check_copy(fd, image);
     close(fd);
-    if (!ok) return fail(e, "Recovery file is unsafe or incomplete. Flash untouched.");
+    if (!ok) return fail(e, "%s", STEP_RECOVERY_5);
     return true;
 }
 
 bool save_original(const uint8_t *image, const char *before, const char *after, Error *e) {
     struct passwd *owner = getpwuid(geteuid());
-    if (!owner || geteuid() != 0) return fail(e, "Expected a root-owned recovery folder.");
+    if (!owner || geteuid() != 0) return fail(e, "%s", STEP_RECOVERY_6);
     int dir = open(owner->pw_dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (dir < 0) return fail(e, "Cannot open the local administrator home.");
+    if (dir < 0) return fail(e, "%s", STEP_RECOVERY_7);
     const char *components[] = {"Library", "Application Support", "rtl9201"};
     for (size_t i = 0; i < 3; ++i) {
         int sub = private_child(dir, components[i], i == 2);
         close(dir);
-        if (sub < 0) return fail(e, "Cannot secure the recovery directory.");
+        if (sub < 0) return fail(e, "%s", STEP_RECOVERY_8);
         dir = sub;
     }
     bool ok = save_at(dir, image, before, after, e);
@@ -87,7 +88,7 @@ bool save_original(const uint8_t *image, const char *before, const char *after, 
     if (ok && !isatty(STDOUT_FILENO)) {
         char name[144];
         filename(name, before, after);
-        fprintf(stderr, "Recovery image verified at %s/Library/Application Support/rtl9201/%s\n",
+        fprintf(stderr, STEP_RECOVERY_9 "\n",
                 owner->pw_dir, name);
     }
     return ok;

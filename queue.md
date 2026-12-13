@@ -9,7 +9,9 @@
 2. **Installed disks** — Done · Codex · 2026-12-13
    - Accept any single SATA disk in a supported case. The command authorizes a normal unmount. Refuse active backups, ambiguous disks and busy volumes. Never force. The Mac unmounted the installed BarraCuda and completed the already-off path. The HDD remounted with UNMAP enabled and zero reported I/O errors. Live programming used an empty case.
 3. **Terminal flow** — In progress · Codex · 2026-12-13
-   - Center очкаscii and the current action. Wait for a physical disconnect then ask for reconnection and visual confirmation. No fixed unplug delay. The live reconnect check passed. Shortened the unplug text after a narrow terminal wrapped it. Recheck both layouts and keys.
+   - The live reconnect check and both terminal layouts passed. The test now accepts wrapped messages. The pup’s name is hidden. Rework the glasses, pup and case.
+4. **Messages** — Done · Codex · 2026-12-13
+   - Edit steps.md and rebuild to change the embedded messages. Leave concurrent editorial changes intact.
 
 ## Ideas
 

@@ -7,6 +7,15 @@ import struct
 import subprocess
 import termios
 import time
+import sys
+sys.path.insert(0, "tools")
+from steps import read_steps
+
+labels = read_steps("steps.md")
+def found(key, output):
+    import re
+    flat = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b" ", output)
+    return b" ".join(labels[key].encode().split()) in b" ".join(flat.split())
 
 
 def exercise(key, on):
@@ -30,7 +39,7 @@ def exercise(key, on):
                 resize(36, 10)
             if select.select([master], [], [], 0.15)[0]:
                 output.extend(os.read(master, 8192))
-            if b"[y] yes" in output and not sent:
+            if found("answers", output) and not sent:
                 os.write(master, key)
                 sent = True
         while select.select([master], [], [], 0)[0]:
@@ -38,13 +47,13 @@ def exercise(key, on):
         assert not proc.returncode
         assert initial == termios.tcgetattr(slave)
         assert b"\x1b[?1049h" in output and b"\x1b[?1049l" in output
-        assert "очкаscii".encode() in output
-        assert b"Unplug the case" in output and b"NOW plug back in" in output
-        assert (b"come on?" if on else b"stay off?") in output
+        assert "очкаscii".encode() not in output
+        assert found("unplug",output) and found("reconnect",output)
+        assert found("confirm_on" if on else "confirm_off",output)
         assert (b"answer=1" if key == b"y" else b"answer=0") in output
         if not on:
             assert b"(  -  )" in output and b"(  o  )" in output
-            before, after = output.split(b"Unplug the case", 1)
+            before, after = output.split(labels["unplug"].encode(), 1)
             assert b"*" in before and b"*" not in after
         print("PASS  terminal", key.decode(), "on" if on else "off")
     finally:

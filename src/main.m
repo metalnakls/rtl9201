@@ -1,3 +1,4 @@
+#include "steps.h"
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
@@ -14,7 +15,7 @@ static void interrupt(int signal_number) { interrupted = signal_number; }
 static void message(const char *text) { fprintf(stderr, "%s\n", text); }
 
 static bool usb_error(Error *e, const char *what, NSError *why) {
-    return fail(e, "%s (%s).", what, why.localizedDescription.UTF8String ?: "USB error");
+    return fail(e, "%s (%s).", what, why.localizedDescription.UTF8String ?: STEP_DISK_AND_USB_1);
 }
 
 static id property(io_registry_entry_t entry, NSString *name) {
@@ -48,10 +49,10 @@ static bool inspect(io_service_t device, Target *target, bool *mounted, Error *e
     mach_timespec_t timeout = {4,0};
     if (IOServiceWaitQuiet(device,&timeout) != KERN_SUCCESS ||
         !matches(device, @"bcdDevice", RELEASE) || !empty_model(property(device, @"USB Product Name")))
-        return fail(e,"Unrecognized or unstable RTL9201.");
+        return fail(e, "%s", STEP_DISK_AND_USB_2);
     io_iterator_t iter = IO_OBJECT_NULL;
     if (IORegistryEntryCreateIterator(device,kIOServicePlane,kIORegistryIterateRecursively,&iter))
-        return fail(e,"Cannot inspect attached volumes.");
+        return fail(e, "%s", STEP_DISK_AND_USB_3);
     unsigned interfaces=0, physical=0;
     bool empty=false, valid=true;
     NSMutableSet<NSString *> *names=[NSMutableSet set];
@@ -88,22 +89,22 @@ static bool inspect(io_service_t device, Target *target, bool *mounted, Error *e
     valid &= IOIteratorIsValid(iter);
     IOObjectRelease(iter);
     if (!valid || interfaces!=1 || physical>1 || (!physical && (!empty || names.count)))
-        return fail(e,"Cannot identify a single disk or empty enclosure.");
+        return fail(e, "%s", STEP_DISK_AND_USB_4);
     *mounted=false;
     if (!physical) return true;
     struct statfs *entries=NULL;
     int count=getmntinfo(&entries,MNT_NOWAIT);
-    if (count<=0) return fail(e,"Cannot check mounted volumes.");
+    if (count<=0) return fail(e, "%s", STEP_DISK_AND_USB_5);
     for (int i=0;i<count;i++) {
         const char *from=entries[i].f_mntfromname;
         const char *source=strstr(from,"/dev/disk");
         if (!source) continue;
         NSString *n=[NSString stringWithUTF8String:source+5];
-        if (!n) return fail(e,"Unknown mount source.");
+        if (!n) return fail(e, "%s", STEP_DISK_AND_USB_6);
         for (NSString *member in names) {
             if (![n isEqualToString:member] && ![n hasPrefix:[member stringByAppendingString:@"s"]]) continue;
             if (entries[i].f_flags & MNT_ROOTFS || !strcmp(entries[i].f_mntonname,"/"))
-                return fail(e,"The startup disk cannot be used.");
+                return fail(e, "%s", STEP_DISK_AND_USB_7);
             *mounted=true;
         }
     }
@@ -131,9 +132,9 @@ static bool backup_idle(Error *e) {
     NSData *data=system_tool(@"/usr/bin/tmutil",@[@"status",@"-X"]);
     id info=data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:NULL] : nil;
     if (![info isKindOfClass:NSDictionary.class] || ![info[@"Running"] isKindOfClass:NSNumber.class])
-        return fail(e,"Cannot verify Time Machine status. No USB capture.");
+        return fail(e, "%s", STEP_DISK_AND_USB_8);
     if ([info[@"Running"] boolValue])
-        return fail(e,"Time Machine is running. Wait for the backup to finish and try again.");
+        return fail(e, "%s", STEP_DISK_AND_USB_9);
     return true;
 }
 
@@ -142,7 +143,7 @@ static bool same_target(io_service_t device, Target t, bool *mounted, Error *e) 
     if (!inspect(device,&now,mounted,e)) return false;
     return (now.identity==t.identity && !strcmp(now.disk,t.disk) &&
             now.media.bytes==t.media.bytes && now.media.block==t.media.block)
-        || fail(e,"The attached disk changed. Try again.");
+        || fail(e, "%s", STEP_DISK_AND_USB_10);
 }
 
 static bool prepare(io_service_t service, Target t, Error *e) {
@@ -151,21 +152,21 @@ static bool prepare(io_service_t service, Target t, Error *e) {
     if (!backup_idle(e) || !same_target(service,t,&mounted,e) || interrupted) return false;
     if (mounted) {
         char status[120];
-        snprintf(status,sizeof(status),"I'm unmounting %s",t.disk);
+        snprintf(status,sizeof(status),STEP_UNMOUNT,t.disk);
         say(status);
         NSString *bsd=[NSString stringWithUTF8String:t.disk];
         if (!system_tool(@"/usr/sbin/diskutil",@[@"unmountDisk",bsd]))
-            return fail(e,"The disk is busy. Finish transfers and close open files. Then try again.");
+            return fail(e, "%s", STEP_DISK_AND_USB_11);
     }
     if (!backup_idle(e) || !same_target(service,t,&mounted,e)) return false;
-    return !mounted || fail(e,"A volume is still mounted. Close open files and try again.");
+    return !mounted || fail(e, "%s", STEP_DISK_AND_USB_12);
 }
 
 static io_service_t find_case(Error *e) {
     io_iterator_t iter = IO_OBJECT_NULL;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"),
                                      &iter) != KERN_SUCCESS) {
-        fail(e, "Could not enumerate USB devices.");
+        fail(e, "%s", STEP_DISK_AND_USB_13);
         return IO_OBJECT_NULL;
     }
     io_service_t found = IO_OBJECT_NULL, device;
@@ -181,9 +182,9 @@ static io_service_t find_case(Error *e) {
     IOObjectRelease(iter);
     if (stable && count == 1) return found;
     if (found) IOObjectRelease(found);
-    if (!stable) fail(e, "USB devices changed during discovery. Try again.");
-    else if (!count) fail(e, "No RTL9201 (0bda:9201) found. Connect a supported case.");
-    else fail(e, "Multiple RTL9201 cases found. Connect just one case.");
+    if (!stable) fail(e, "%s", STEP_DISK_AND_USB_14);
+    else if (!count) fail(e, "%s", STEP_DISK_AND_USB_15);
+    else fail(e, "%s", STEP_DISK_AND_USB_16);
     return IO_OBJECT_NULL;
 }
 
@@ -204,7 +205,7 @@ static IOUSBHostInterface *open_interface(io_service_t device, Error *e) {
                     queue:nil error:&why interestHandler:nil];
                 IOObjectRelease(child);
                 IOObjectRelease(children);
-                if (!iface) usb_error(e, "Cannot open the USB interface", why);
+                if (!iface) usb_error(e, STEP_DISK_AND_USB_17, why);
                 return iface;
             }
             IOObjectRelease(child);
@@ -212,7 +213,7 @@ static IOUSBHostInterface *open_interface(io_service_t device, Error *e) {
         IOObjectRelease(children);
         usleep(50000);
     }
-    fail(e, "The bulk interface did not appear.");
+    fail(e, "%s", STEP_DISK_AND_USB_18);
     return nil;
 }
 
@@ -233,11 +234,11 @@ static Transfer bulk(void *context, bool input, uint8_t *bytes, size_t length,
         if (![pipe sendIORequestWithData:data bytesTransferred:&count
                        completionTimeout:15.0 error:&why]) {
             if ((uint32_t)why.code == (uint32_t)kUSBHostReturnPipeStalled) return STALLED;
-            usb_error(e, input ? "USB read failed" : "USB write failed", why);
+            usb_error(e, input ? STEP_DISK_AND_USB_19 : STEP_DISK_AND_USB_20, why);
             return IO_FAILED;
         }
         if (count > length) {
-            fail(e, "USB returned too much data.");
+            fail(e, "%s", STEP_DISK_AND_USB_21);
             return IO_FAILED;
         }
         if (input) memcpy(bytes, data.bytes, count);
@@ -249,7 +250,7 @@ static Transfer bulk(void *context, bool input, uint8_t *bytes, size_t length,
 static bool clear_input(void *context, Error *e) {
     NSError *why = nil;
     IOUSBHostPipe *pipe = ((Pipes *)context)->input;
-    return [pipe clearStallWithError:&why] || usb_error(e, "Cannot clear input stall", why);
+    return [pipe clearStallWithError:&why] || usb_error(e, STEP_DISK_AND_USB_22, why);
 }
 
 static bool present(uint64_t registry) {
@@ -286,7 +287,7 @@ static Outcome run_usb(io_service_t service, Target target, uint64_t registry,
     IOUSBHostDevice *device = [[IOUSBHostDevice alloc] initWithIOService:service
         options:IOUSBHostObjectInitOptionsDeviceCapture queue:nil error:&why interestHandler:nil];
     if (!device) {
-        usb_error(e, "Cannot obtain exclusive access to the case", why);
+        usb_error(e, STEP_DISK_AND_USB_23, why);
         return FAILED;
     }
     IOUSBHostInterface *iface = nil;
@@ -295,38 +296,38 @@ static Outcome run_usb(io_service_t service, Target target, uint64_t registry,
         const IOUSBDeviceDescriptor *desc = device.deviceDescriptor;
         if (!desc || desc->idVendor != VENDOR || desc->idProduct != PRODUCT ||
             desc->bcdDevice != RELEASE || desc->bNumConfigurations != 1) {
-            fail(e, "USB identity changed during capture.");
+            fail(e, "%s", STEP_DISK_AND_USB_24);
             return FAILED;
         }
         const IOUSBConfigurationDescriptor *cfg = [device configurationDescriptorWithIndex:0
                                                                                       error:&why];
         Endpoints ep;
         if (!cfg) {
-            usb_error(e, "Cannot read the USB configuration", why);
+            usb_error(e, STEP_DISK_AND_USB_25, why);
             return FAILED;
         }
         if (!parse_endpoints((const uint8_t *)cfg, cfg->wTotalLength, &ep, e)) return FAILED;
         if (![device configureWithValue:0 matchInterfaces:NO error:&why] ||
             ![device configureWithValue:ep.configuration matchInterfaces:NO error:&why]) {
-            usb_error(e, "Cannot select the USB configuration", why);
+            usb_error(e, STEP_DISK_AND_USB_26, why);
             return FAILED;
         }
         iface = open_interface(service, e);
         if (!iface) return FAILED;
         if (![iface selectAlternateSetting:ep.alternate error:&why]) {
-            usb_error(e, "Cannot select USB bulk-only transport", why);
+            usb_error(e, STEP_DISK_AND_USB_27, why);
             return FAILED;
         }
         const IOUSBInterfaceDescriptor *active = iface.interfaceDescriptor;
         if (!active || active->bInterfaceNumber != ep.interface ||
             active->bAlternateSetting != ep.alternate || active->bInterfaceProtocol != 0x50) {
-            fail(e, "Unexpected active USB interface.");
+            fail(e, "%s", STEP_DISK_AND_USB_28);
             return FAILED;
         }
         input = [iface copyPipeWithAddress:ep.input error:&why];
         if (input) output = [iface copyPipeWithAddress:ep.output error:&why];
         if (!input || !output) {
-            usb_error(e, "Cannot open USB bulk endpoints", why);
+            usb_error(e, STEP_DISK_AND_USB_29, why);
             return FAILED;
         }
         Pipes pipes = {input, output};
@@ -362,12 +363,12 @@ static int run(bool on, bool dry_run) {
     }
     if (!dry_run && (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO))) {
         IOObjectRelease(service);
-        message("Run this command in an interactive terminal for the reconnect check.");
+        message(STEP_DISK_AND_USB_30);
         return 1;
     }
     if (geteuid() != 0 || getuid() != 0) {
         IOObjectRelease(service);
-        message("Run with sudo to access the USB enclosure.");
+        message(STEP_DISK_AND_USB_31);
         return 1;
     }
     signal(SIGINT, interrupt);
@@ -379,7 +380,7 @@ static int run(bool on, bool dry_run) {
                                     kIOPMAssertionLevelOn, CFSTR("RTL9201 LED settings"),
                                     &awake) != kIOReturnSuccess) {
         IOObjectRelease(service);
-        message("Cannot prevent idle sleep during USB access.");
+        message(STEP_DISK_AND_USB_32);
         return 1;
     }
     NSString *serial=property(service,@"USB Serial Number");
@@ -393,33 +394,33 @@ static int run(bool on, bool dry_run) {
         answer=confirm(registry,serial,port);
     screen_stop();
     if (interrupted) {
-        message("Stopped. Check the disk mount before unplugging.");
-        if (outcome==VERIFIED) message("Full flash verified.");
+        message(STEP_DISK_AND_USB_33);
+        if (outcome==VERIFIED) message(STEP_DISK_AND_USB_34);
         if (outcome!=UNCERTAIN) return 130;
     }
     if (outcome==VERIFIED)
-        message("Recovery image saved in /var/root/Library/Application Support/rtl9201/");
+        message(STEP_DISK_AND_USB_35);
     if (answer==0) {
-        message("LED behavior did not match. No further writes attempted.");
+        message(STEP_MISMATCH);
         return 3;
     }
     if (!dry_run && answer<0 && (outcome==VERIFIED || outcome==ALREADY_SET)) {
-        message("LED setting verified. Visual confirmation unavailable.");
+        message(STEP_DISK_AND_USB_36);
         return 4;
     }
     switch (outcome) {
         case VERIFIED:
-            printf("LED %s. Full flash verified.\n", on ? "enabled" : "disabled");
+            printf(STEP_SUCCESS "\n", on ? STEP_ENABLED : STEP_DISABLED);
             return 0;
         case ALREADY_SET:
-            printf("LED already %s. No changes made.\n", on ? "enabled" : "disabled");
+            printf(STEP_UNCHANGED "\n", on ? STEP_ENABLED : STEP_DISABLED);
             return 0;
         case WOULD_CHANGE:
-            printf("Compatible RTL9201. The LED can be %s. No changes made.\n", on ? "enabled" : "disabled");
+            printf(STEP_PREVIEW "\n", on ? STEP_ENABLED : STEP_DISABLED);
             return 0;
         case UNCERTAIN:
             message(error.text);
-            message("Flash state uncertain. Keep the disk out. Retain the recovery image.");
+            message(STEP_DISK_AND_USB_37);
             return 2;
         case FAILED:
             message(error.text);
@@ -428,10 +429,10 @@ static int run(bool on, bool dry_run) {
 }
 
 static void usage(FILE *stream) {
-    fputs("Usage: sudo ./rtl9201 led off|on [--dry-run]\n"
-          "Connect one RTL9201. Its disk will be unmounted without force.\n"
-          "Checks firmware 1.34.29 and saves a recovery image before writing.\n"
-          "The dry run also unmounts the disk but does not write flash.\n", stream);
+    fputs(STEP_HELP_1 "\n"
+          STEP_HELP_2 "\n"
+          STEP_HELP_3 "\n"
+          STEP_HELP_4 "\n", stream);
 }
 
 int main(int argc, char **argv) {

@@ -1,3 +1,4 @@
+#include "steps.h"
 #include "wizard.h"
 
 #include <stdio.h>
@@ -13,7 +14,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t painter;
 static enum { WORK, REMOVE, INSERT, ANSWER } stage;
 static bool enabled, quit, active;
-static char speech[160];
+static char speech[512];
 
 static void line(int row, int width, const char *s, int length) {
     if (length < 0) length = (int)strlen(s);
@@ -54,12 +55,12 @@ static void draw(unsigned tick) {
     const char *text = speech;
     if (w < 20 || h < 6) {
         printf("\033[0m\033[2J");
-        line(1,w,"resize",6);
+        line(1,w,STEP_RESIZE,6);
         fflush(stdout);
         return;
     }
     bool wide = w >= 46 && h >= 17;
-    int rows = wide ? 16 : (h >= 7 ? 6 : 4);
+    int rows = wide ? 15 : (h >= 7 ? 5 : 4);
     int top = h > rows ? (h-rows)/2+1 : 1;
     printf("\033[0m\033[2J");
     if (wide) {
@@ -78,7 +79,6 @@ static void draw(unsigned tick) {
         line(top++,w,compact,-1);
     }
     if (h >= 7) {
-        line(top++,w,"очкаscii",8);
         ++top;
     }
     printf("\033[1m");
@@ -99,7 +99,7 @@ static void draw(unsigned tick) {
     }
     printf("%s",plain);
     if (stage == ANSWER && top <= h)
-        line(top,w,"[y] yes    [n] no",-1);
+        line(top,w,STEP_ANSWERS,-1);
     fflush(stdout);
 }
 
@@ -121,7 +121,7 @@ void screen_start(bool on) {
     if (!isatty(STDOUT_FILENO) || !isatty(STDIN_FILENO)) return;
     setvbuf(stdout,NULL,_IOFBF,16384);
     printf("\033[?1049h\033[?25l");
-    strcpy(speech,"I'm looking for your case");
+    snprintf(speech,sizeof(speech),"%s",STEP_FIND);
     active=pthread_create(&painter,NULL,paint,NULL)==0;
     if (!active) { printf("\033[?25h\033[?1049l"); fflush(stdout); }
 }
@@ -148,10 +148,10 @@ static void show(int state, const char *s) {
 
 void say(const char *s) { show(WORK,s); }
 void unplug(bool changed) {
-    show(REMOVE,changed ? "Verified! Unplug the case" :
-                          "Already set. Unplug the case");
+    show(REMOVE,changed ? STEP_UNPLUG :
+                          STEP_ALREADY_SET);
 }
-void reconnect(void) { show(INSERT,"NOW plug back in"); }
+void reconnect(void) { show(INSERT,STEP_RECONNECT); }
 
 int ask(volatile sig_atomic_t *cancel) {
     struct termios old, input;
@@ -161,7 +161,7 @@ int ask(volatile sig_atomic_t *cancel) {
     input.c_cc[VMIN]=1;
     input.c_cc[VTIME]=0;
     if (tcsetattr(STDIN_FILENO,TCSAFLUSH,&input)) return -1;
-    show(ANSWER, enabled ? "Did the LED come on?" : "Did the LED stay off?");
+    show(ANSWER, enabled ? STEP_CONFIRM_ON : STEP_CONFIRM_OFF);
     int result=-1;
     while (!*cancel) {
         struct pollfd fd={.fd=STDIN_FILENO,.events=POLLIN};

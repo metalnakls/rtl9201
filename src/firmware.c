@@ -1,3 +1,4 @@
+#include "steps.h"
 #include "rtl.h"
 
 #include <CommonCrypto/CommonDigest.h>
@@ -32,7 +33,7 @@ static void progress(Session *s, const char *text) {
 
 static bool cancelled(Session *s, Error *e) {
     if (!s->cancel || !*s->cancel) return false;
-    fail(e, "Cancelled before programming.");
+    fail(e, "%s", STEP_FIRMWARE_1);
     return true;
 }
 
@@ -45,7 +46,7 @@ static bool vendor(Bus *bus, bool input, uint8_t sub, uint32_t address,
     }
     Status status = command(bus, cdb, sizeof(cdb), input, data, size, e);
     if (status == CHECK_CONDITION)
-        return fail(e, "Bridge rejected command %02x/%02x.", cdb[0], sub);
+        return fail(e, STEP_FIRMWARE_2, cdb[0], sub);
     return status == GOOD;
 }
 
@@ -62,7 +63,7 @@ static bool check_media(Session *s, Error *e) {
     Status status = command(bus, inquiry, sizeof(inquiry), true, id, sizeof(id), e);
     if (status == PROTOCOL_ERROR) return false;
     if (status != GOOD || id[0] != 0)
-        return fail(e, "Unexpected storage interface. Nothing was written.");
+        return fail(e, "%s", STEP_FIRMWARE_3);
     if (s->media.bytes) {
         // READ CAPACITY(16) works above 2 TiB. Only the first 16 bytes are
         // needed. Never send a block write, TRIM or an ATA pass-through.
@@ -74,11 +75,11 @@ static bool check_media(Session *s, Error *e) {
         uint64_t block = big_endian(result + 8, 4);
         if (status != GOOD || !block || block != s->media.block ||
             s->media.bytes % block || last != s->media.bytes / block - 1)
-            return fail(e, "The disk changed or is not ready. No flash write was attempted.");
+            return fail(e, "%s", STEP_FIRMWARE_4);
         return true;
     }
     if (s->media.block || memcmp(id+8, "Realtek RTL9201         ", 24))
-        return fail(e, "The disk changed during USB capture. Try again.");
+        return fail(e, "%s", STEP_FIRMWARE_5);
 
     // A disconnected SATA target on this firmware rejects READ CAPACITY(10).
     // A timeout, malformed status or an arbitrary SCSI error is not proof.
@@ -86,13 +87,13 @@ static bool check_media(Session *s, Error *e) {
     uint8_t buf[18] = {0};
     status = command(bus, capacity, sizeof(capacity), true, buf, 8, e);
     if (status == PROTOCOL_ERROR) return false;
-    if (status == GOOD) return fail(e, "A disk responded. Remove it before using this tool.");
+    if (status == GOOD) return fail(e, "%s", STEP_FIRMWARE_6);
     status = command(bus, sense, sizeof(sense), true, buf, sizeof(buf), e);
     if (status == PROTOCOL_ERROR) return false;
     if (status != GOOD || (buf[0] & 0x7f) != 0x70 || buf[7] < 6 || buf[13] != 0 ||
         !(((buf[2] & 15) == 5 && buf[12] == 0x20) ||
           ((buf[2] & 15) == 2 && buf[12] == 0x3a)))
-        return fail(e, "Could not verify an empty SATA bay (sense %02x/%02x/%02x).",
+        return fail(e, STEP_FIRMWARE_7,
                     buf[2] & 15, buf[12], buf[13]);
     return true;
 }
@@ -101,19 +102,19 @@ static bool identify(Bus *bus, Error *e) {
     uint8_t v[sizeof(version)], mode, flash[4];
     if (!vendor(bus, true, 0xa5, 0, v, sizeof(v), e)) return false;
     if (memcmp(v, version, sizeof(v)))
-        return fail(e, "Unsupported firmware %u.%u.%u. Expected the tested 1.34.29 build.",
+        return fail(e, STEP_FIRMWARE_8,
                     v[0], v[4], v[8]);
     if (!vendor(bus, true, 0xa6, 0, &mode, 1, e)) return false;
-    if (mode != 1) return fail(e, "Bridge is not running its main firmware.");
+    if (mode != 1) return fail(e, "%s", STEP_FIRMWARE_9);
     if (!vendor(bus, true, 0xc2, 0, flash, sizeof(flash), e)) return false;
-    if (memcmp(chip, flash, sizeof(chip))) return fail(e, "Unsupported flash chip.");
+    if (memcmp(chip, flash, sizeof(chip))) return fail(e, "%s", STEP_FIRMWARE_10);
     return true;
 }
 
 static bool read_region(Session *s, size_t offset, size_t count, uint8_t *out,
                         bool verifying, Error *e) {
     if (offset > FLASH_SIZE || count > FLASH_SIZE - offset || count % PAGE)
-        return fail(e, "Invalid flash range.");
+        return fail(e, "%s", STEP_FIRMWARE_11);
     for (size_t i = 0; i < count; i += PAGE) {
         if (!verifying && cancelled(s, e)) return false;
         uint32_t addr = 0xac000000u + (uint32_t)(offset + i);
@@ -132,14 +133,14 @@ static bool zeros(const uint8_t *data, size_t n) {
 static bool led_offset(const Profile *profile, const uint8_t *image, size_t *led, Error *e) {
     char hash[HASH_LEN+1];
     digest(image + HEADER, CONFIG - HEADER, hash);
-    if (strcmp(hash, profile->header_hash)) return fail(e, "Unrecognized firmware header.");
+    if (strcmp(hash, profile->header_hash)) return fail(e, "%s", STEP_FIRMWARE_12);
     digest(image + CODE, CODE_SIZE, hash);
-    if (strcmp(hash, profile->code_hash)) return fail(e, "Firmware code hash does not match.");
+    if (strcmp(hash, profile->code_hash)) return fail(e, "%s", STEP_FIRMWARE_13);
     bool seen[256] = {0};
     size_t i = CONFIG, end = HEADER + SECTOR;
     while (i < end && image[i]) {
         uint8_t tag = image[i++];
-        if (seen[tag] || i == end) return fail(e, "Duplicate or truncated setting %02x.", tag);
+        if (seen[tag] || i == end) return fail(e, STEP_FIRMWARE_14, tag);
         seen[tag] = true;
         const uint8_t *v = image + i;
         size_t n = 1;
@@ -148,35 +149,35 @@ static bool led_offset(const Profile *profile, const uint8_t *image, size_t *led
             case 5: case 6: case 7: n = v[0]; break;
             case 8: case 9: case 0x15: case 0x21: case 0x23: break;
             case 0x19: n = 15; break;
-            default: return fail(e, "Unverified board setting %02x.", tag);
+            default: return fail(e, STEP_FIRMWARE_15, tag);
         }
-        if (!n || n > end - i) return fail(e, "Invalid setting length.");
+        if (!n || n > end - i) return fail(e, "%s", STEP_FIRMWARE_16);
         if ((tag == 3 && (v[0] != 0xda || v[1] != 0x0b)) ||
             (tag == 4 && (v[0] != 1 || v[1] != 0x92)))
-            return fail(e, "USB identity mismatch inside the settings.");
+            return fail(e, "%s", STEP_FIRMWARE_17);
         if (tag >= 5 && tag <= 7 && (n < 4 || n % 2 || n > 64 || v[1] != 3))
-            return fail(e, "Invalid USB string descriptor.");
+            return fail(e, "%s", STEP_FIRMWARE_18);
         if (tag == 9) {
-            if (v[0] != 3 && v[0] != 0) return fail(e, "Unverified LED output mask.");
+            if (v[0] != 3 && v[0] != 0) return fail(e, "%s", STEP_FIRMWARE_19);
             *led = i;
         }
         if (tag == 0x19 && (v[0] != 8 || !zeros(v + 1, 14)))
-            return fail(e, "Unsupported LED wiring profile.");
+            return fail(e, "%s", STEP_FIRMWARE_20);
         i += n;
     }
     if (i == end || !zeros(image + i, end - i) ||
         !seen[3] || !seen[4] || !seen[9] || !seen[0x19])
-        return fail(e, "Incomplete RTL9201 settings. No changes made.");
+        return fail(e, "%s", STEP_FIRMWARE_21);
     return true;
 }
 
 static Outcome execute(Session *s, bool on, bool dry_run, uint8_t *first, uint8_t *other, Error *e) {
     if (cancelled(s, e) || !check_media(s, e) || !identify(s->bus, e)) return FAILED;
-    progress(s, "I'm checking your case");
+    progress(s, STEP_READ);
     if (!read_region(s, 0, FLASH_SIZE, first, false, e) ||
         !read_region(s, 0, FLASH_SIZE, other, false, e)) return FAILED;
     if (memcmp(first, other, FLASH_SIZE)) {
-        fail(e, "Flash reads disagree. No changes made.");
+        fail(e, "%s", STEP_FIRMWARE_22);
         return FAILED;
     }
     size_t led = 0;
@@ -195,15 +196,15 @@ static Outcome execute(Session *s, bool on, bool dry_run, uint8_t *first, uint8_
     if (!identify(s->bus, e) || !check_media(s, e) ||
         !read_region(s, HEADER, SECTOR, sector, false, e)) return FAILED;
     if (memcmp(sector, first + HEADER, SECTOR)) {
-        fail(e, "Settings changed during backup.");
+        fail(e, "%s", STEP_FIRMWARE_23);
         return FAILED;
     }
     if (cancelled(s, e)) return FAILED;
-    progress(s, "I'm changing the LED. Stay plugged in");
+    progress(s, STEP_CHANGE);
     uint8_t header[96];
     if (!vendor(s->bus, true, 0x92, 0xac004000u, header, sizeof(header), e)) return FAILED;
     if (memcmp(header, first + HEADER, sizeof(header))) {
-        fail(e, "Header changed before programming.");
+        fail(e, "%s", STEP_FIRMWARE_24);
         return FAILED;
     }
     if (cancelled(s, e)) return FAILED;
@@ -213,11 +214,11 @@ static Outcome execute(Session *s, bool on, bool dry_run, uint8_t *first, uint8_
     if (!vendor(s->bus, false, 0x10, 0xac004000u, address, sizeof(address), e))
         return FAILED;
     if (!vendor(s->bus, false, 0x11, 0, other + HEADER, SECTOR, e)) return UNCERTAIN;
-    progress(s, "I'm checking every byte");
+    progress(s, STEP_VERIFY);
     if (!read_region(s, 0, FLASH_SIZE, first, true, e)) return UNCERTAIN;
     digest(first, FLASH_SIZE, before);
     if (memcmp(first, other, FLASH_SIZE) || strcmp(before, after)) {
-        fail(e, "Full flash verification failed.");
+        fail(e, "%s", STEP_FIRMWARE_25);
         return UNCERTAIN;
     }
     return VERIFIED;
@@ -226,7 +227,7 @@ static Outcome execute(Session *s, bool on, bool dry_run, uint8_t *first, uint8_
 Outcome set_led(Session *s, bool on, bool dry_run, Error *e) {
     uint8_t *images = malloc(2 * FLASH_SIZE);
     if (!images) {
-        fail(e, "Could not allocate memory for verification.");
+        fail(e, "%s", STEP_FIRMWARE_26);
         return FAILED;
     }
     Outcome outcome = execute(s, on, dry_run, images, images + FLASH_SIZE, e);
