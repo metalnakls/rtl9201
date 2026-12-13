@@ -41,12 +41,16 @@ void digest(const uint8_t *, size_t, char out[HASH_LEN + 1]);
 // The caller passes a storage implementation, never a firmware file or address.
 typedef bool (*SaveOriginal)(const uint8_t *, const char *, const char *, Error *);
 typedef enum { FAILED, ALREADY_SET, WOULD_CHANGE, VERIFIED, UNCERTAIN } Outcome;
+// Size and block size come from the physical whole IOMedia before USB capture.
+// Both zero means the registry showed an empty enclosure.
+typedef struct { uint64_t bytes; uint32_t block; } Media;
 typedef struct {
     Bus *bus;
     const Profile *profile;
     SaveOriginal save;
     volatile sig_atomic_t *cancel;
     void (*progress)(const char *);
+    Media media;
 } Session;
 
 Outcome set_led(Session *, bool on, bool dry_run, Error *);

@@ -84,7 +84,7 @@ bool save_original(const uint8_t *image, const char *before, const char *after, 
     }
     bool ok = save_at(dir, image, before, after, e);
     close(dir);
-    if (ok) {
+    if (ok && !isatty(STDOUT_FILENO)) {
         char name[144];
         filename(name, before, after);
         fprintf(stderr, "Recovery image verified at %s/Library/Application Support/rtl9201/%s\n",

@@ -16,6 +16,7 @@ static char code[65], header[65];
 static size_t led;
 static volatile sig_atomic_t stopped;
 static bool turn_on;
+static Media media;
 
 typedef enum {
     NORMAL, DISK, WRONG_NAME, SENSE, SHORT_SENSE, BOOT, RELEASE_BAD, FLASH_BAD,
@@ -73,11 +74,17 @@ static void prepare_data(void) {
     dev.status = 0;
     dev.residue = 0;
     memset(dev.data, 0, sizeof(dev.data));
-    if (c[0] == 0x12) {
+    if (c[0] == 0x9e) {
+        assert(media.bytes && c[1] == 0x10 && c[13] == 16 && dev.length == 16);
+        uint64_t last = media.bytes / media.block - 1;
+        if (f == DISK_INSERTED && dev.inquiries > 1) last++;
+        for (int i = 0; i < 8; ++i) dev.data[7-i] = (uint8_t)(last >> (8*i));
+        for (int i = 0; i < 4; ++i) dev.data[11-i] = (uint8_t)(media.block >> (8*i));
+    } else if (c[0] == 0x12) {
         ++dev.inquiries;
         assert(dev.length == 36 && dev.cbw[14] == 6);
         memcpy(dev.data + 8, "Realtek RTL9201         ", 24);
-        if (f == WRONG_NAME) memcpy(dev.data + 8, "ATA     ", 8);
+        if (media.bytes || f == WRONG_NAME) memcpy(dev.data + 8, "ATA     ", 8);
     } else if (c[0] == 0x25) {
         assert(dev.length == 8 && dev.cbw[14] == 10);
         if (f != DISK && !(f == DISK_INSERTED && dev.inquiries > 1)) {
@@ -224,7 +231,7 @@ static bool save(const uint8_t *image, const char *before, const char *after, Er
 
 static void expect(Outcome want, bool dry_run) {
     Bus bus = {&dev, bulk, clear_input, 0};
-    Session session = {&bus, &profile, save, &stopped, NULL};
+    Session session = {&bus, &profile, save, &stopped, NULL, media};
     Error error = {0};
     Outcome actual = set_led(&session, turn_on, dry_run, &error);
     if (actual != want)
@@ -324,6 +331,16 @@ int main(int argc, char **argv) {
     test_recovery();
     check_pair();
     puts("PASS  one-byte transaction, no-write preview and repeat runs");
+    Media examples[] = {{2000398934016, 512}, {500107862016, 512}, {16ull << 40, 4096}};
+    for (size_t i = 0; i < sizeof(examples)/sizeof(*examples); ++i) {
+        media = examples[i];
+        check_pair();
+        reset(DISK_INSERTED);
+        expect(FAILED, false);
+        assert(!dev.enables && !dev.latches);
+    }
+    media = (Media){0};
+    puts("PASS  disks with 512 and 4096 byte sectors, large LBAs and disk swaps");
     for (Fault f = DISK; f <= READ_CAP_STALL; f++) {
         reset(f);
         bool applied = f == STALL_STATUS || f == READ_CAP_STALL || f == WRITE_CANCEL;

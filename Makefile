@@ -10,8 +10,8 @@ all: build/rtl9201
 build:
 	mkdir -p $@
 
-build/rtl9201: src/main.m $(CORE) src/rtl.h Makefile | build
-	$(CC) $(COMMON) $(ARCHS) -Os -fobjc-arc -fobjc-arc-exceptions -Wl,-dead_strip src/main.m $(CORE) $(FRAMEWORKS) -o $@.new
+build/rtl9201: src/main.m src/wizard.c src/wizard.h $(CORE) src/rtl.h Makefile | build
+	$(CC) $(COMMON) $(ARCHS) -Os -fobjc-arc -fobjc-arc-exceptions -Wl,-dead_strip src/main.m src/wizard.c $(CORE) $(FRAMEWORKS) -o $@.new
 	codesign --force --sign - --timestamp=none --options runtime --identifier rtl9201 $@.new
 	codesign --verify --strict --all-architectures $@.new
 	lipo $@.new -verify_arch arm64
@@ -21,8 +21,12 @@ build/rtl9201: src/main.m $(CORE) src/rtl.h Makefile | build
 build/tests: tests/test.c $(CORE) src/rtl.h Makefile | build
 	$(CC) $(COMMON) -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer tests/test.c $(CORE) -o $@
 
-test: build/tests
+build/wizard-test: src/wizard.c src/wizard.h tests/wizard.c | build
+	$(CC) $(COMMON) tests/wizard.c src/wizard.c -o $@
+
+test: build/tests build/wizard-test
 	./build/tests
+	python3 -B tests/terminal.py
 
 verify: build/rtl9201
 	codesign --verify --strict --all-architectures $<

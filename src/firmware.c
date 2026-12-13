@@ -49,13 +49,36 @@ static bool vendor(Bus *bus, bool input, uint8_t sub, uint32_t address,
     return status == GOOD;
 }
 
-static bool empty_case(Bus *bus, Error *e) {
+static uint64_t big_endian(const uint8_t *p, unsigned n) {
+    uint64_t value = 0;
+    for (unsigned i = 0; i < n; ++i) value = value << 8 | p[i];
+    return value;
+}
+
+static bool check_media(Session *s, Error *e) {
+    Bus *bus = s->bus;
     const uint8_t inquiry[6] = {0x12,0,0,0,36,0};
     uint8_t id[36] = {0};
     Status status = command(bus, inquiry, sizeof(inquiry), true, id, sizeof(id), e);
     if (status == PROTOCOL_ERROR) return false;
-    if (status != GOOD || id[0] != 0 || memcmp(id+8, "Realtek RTL9201         ", 24))
-        return fail(e, "Expected the empty Realtek RTL9201. Remove the disk first.");
+    if (status != GOOD || id[0] != 0)
+        return fail(e, "Unexpected storage interface. Nothing was written.");
+    if (s->media.bytes) {
+        // READ CAPACITY(16) works above 2 TiB. Only the first 16 bytes are
+        // needed. Never send a block write, TRIM or an ATA pass-through.
+        const uint8_t read_capacity[16] = {0x9e,0x10,0,0,0,0,0,0,0,0,0,0,0,16,0,0};
+        uint8_t result[16] = {0};
+        status = command(bus, read_capacity, 16, true, result, sizeof(result), e);
+        if (status == PROTOCOL_ERROR) return false;
+        uint64_t last = big_endian(result, 8);
+        uint64_t block = big_endian(result + 8, 4);
+        if (status != GOOD || !block || block != s->media.block ||
+            s->media.bytes % block || last != s->media.bytes / block - 1)
+            return fail(e, "The disk changed or is not ready. No flash write was attempted.");
+        return true;
+    }
+    if (s->media.block || memcmp(id+8, "Realtek RTL9201         ", 24))
+        return fail(e, "The disk changed during USB capture. Try again.");
 
     // A disconnected SATA target on this firmware rejects READ CAPACITY(10).
     // A timeout, malformed status or an arbitrary SCSI error is not proof.
@@ -148,8 +171,8 @@ static bool led_offset(const Profile *profile, const uint8_t *image, size_t *led
 }
 
 static Outcome execute(Session *s, bool on, bool dry_run, uint8_t *first, uint8_t *other, Error *e) {
-    if (cancelled(s, e) || !empty_case(s->bus, e) || !identify(s->bus, e)) return FAILED;
-    progress(s, "Reading the empty RTL9201 enclosure twice…");
+    if (cancelled(s, e) || !check_media(s, e) || !identify(s->bus, e)) return FAILED;
+    progress(s, "I'm checking your case");
     if (!read_region(s, 0, FLASH_SIZE, first, false, e) ||
         !read_region(s, 0, FLASH_SIZE, other, false, e)) return FAILED;
     if (memcmp(first, other, FLASH_SIZE)) {
@@ -169,14 +192,14 @@ static Outcome execute(Session *s, bool on, bool dry_run, uint8_t *first, uint8_
 
     // Check the same connection and settings again after durable local storage.
     uint8_t sector[SECTOR];
-    if (!identify(s->bus, e) || !empty_case(s->bus, e) ||
+    if (!identify(s->bus, e) || !check_media(s, e) ||
         !read_region(s, HEADER, SECTOR, sector, false, e)) return FAILED;
     if (memcmp(sector, first + HEADER, SECTOR)) {
         fail(e, "Settings changed during backup.");
         return FAILED;
     }
     if (cancelled(s, e)) return FAILED;
-    progress(s, "Saving the LED setting. Keep the case connected until verification finishes.");
+    progress(s, "I'm changing the LED. Stay plugged in");
     uint8_t header[96];
     if (!vendor(s->bus, true, 0x92, 0xac004000u, header, sizeof(header), e)) return FAILED;
     if (memcmp(header, first + HEADER, sizeof(header))) {
@@ -190,6 +213,7 @@ static Outcome execute(Session *s, bool on, bool dry_run, uint8_t *first, uint8_
     if (!vendor(s->bus, false, 0x10, 0xac004000u, address, sizeof(address), e))
         return FAILED;
     if (!vendor(s->bus, false, 0x11, 0, other + HEADER, SECTOR, e)) return UNCERTAIN;
+    progress(s, "I'm checking every byte");
     if (!read_region(s, 0, FLASH_SIZE, first, true, e)) return UNCERTAIN;
     digest(first, FLASH_SIZE, before);
     if (memcmp(first, other, FLASH_SIZE) || strcmp(before, after)) {
