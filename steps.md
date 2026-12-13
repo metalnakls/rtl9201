@@ -6,31 +6,32 @@ edit the text below each heading. keep the headings and anything in braces.
 
 ### find
 
-I'm looking for your case
+im   looking for  *woof*  drive
 
 ### unmount
 
-I'm unmounting {disk}
+woof .. unmounting {disk}
 
 ### read
 
-I'm checking your case
+....
 
 ### change
 
-I'm changing the LED. Stay plugged in
+woof smart
 
 ### verify
 
-I'm checking every byte
+i never byte
 
 ### unplug
 
-Verified! Unplug the case
+unplug it
 
 ### already_set
 
-Already set. Unplug the case
+we set it already
+un plug the drive
 
 ### reconnect
 
@@ -38,31 +39,31 @@ NOW plug back in
 
 ### confirm_off
 
-Did the LED stay off?
+LED off now ?
 
 ### confirm_on
 
-Did the LED come on?
+LED works now ?
 
 ### answers
 
-[y] yes    [n] no
+[y] woof    [n] no
 
 ### success
 
-LED {state}. Full flash verified.
+LED {state} and full flash verified
 
 ### unchanged
 
-LED already {state}. No changes made.
+LED already {state} and i didnt touch it
 
 ### mismatch
 
-LED behavior did not match. No further writes attempted.
+LED is going crazy so im scared
 
 ### preview
 
-Compatible RTL9201. The LED can be {state}. No changes made.
+i know RTL9201 n LED can be {state}
 
 ### enabled
 
@@ -80,89 +81,89 @@ resize
 
 ### help_1
 
-Usage: sudo ./rtl9201 led off|on [--dry-run]
+sudo ./rtl9201 led off|on [--dry-run]
 
 ### help_2
 
-Connect one RTL9201. Its disk will be unmounted without force.
+connect an RTL9201 case and the disk will be unmounted without force
 
 ### help_3
 
-Checks firmware 1.34.29 and saves a recovery image before writing.
+checks firmware 1.34.29 and saves a recovery image before writing
 
 ### help_4
 
-The dry run also unmounts the disk but does not write flash.
+dry run also just unmounts the disk and does not write flash
 
 ## disk and USB
 
 ### disk_and_USB_1
 
-USB error
+woof .. USB error  ) :
 
 ### disk_and_USB_2
 
-Unrecognized or unstable RTL9201.
+scary unstable RTL9201
 
 ### disk_and_USB_3
 
-Cannot inspect attached volumes.
+i cant inspect attached volume
 
 ### disk_and_USB_4
 
-Cannot identify a single disk or empty enclosure.
+i cant identify it
 
 ### disk_and_USB_5
 
-Cannot check mounted volumes.
+i cant check volumes
 
 ### disk_and_USB_6
 
-Unknown mount source.
+i dont know if its mounted
 
 ### disk_and_USB_7
 
-The startup disk cannot be used.
+its a startup disk ? dumbass
 
 ### disk_and_USB_8
 
-Cannot verify Time Machine status. No USB capture.
+Time Machine is scary so I didnt touch it .. yet
 
 ### disk_and_USB_9
 
-Time Machine is running. Wait for the backup to finish and try again.
+Time Machine is working .  try again after its done ?
 
 ### disk_and_USB_10
 
-The attached disk changed. Try again.
+that disk changed . run me again
 
 ### disk_and_USB_11
 
-The disk is busy. Finish transfers and close open files. Then try again.
+disk says busy . finish your copying and close open files
 
 ### disk_and_USB_12
 
-A volume is still mounted. Close open files and try again.
+no its still mounted .  close files and try again
 
 ### disk_and_USB_13
 
-Could not enumerate USB devices.
+cant  not enumerate uh .. USB devices
 
 ### disk_and_USB_14
 
-USB devices changed during discovery. Try again.
+USB changed during discovery
 
 ### disk_and_USB_15
 
-No RTL9201 (0bda:9201) found. Connect a supported case.
+its noooot an RTL9201 case
 
 ### disk_and_USB_16
 
-Multiple RTL9201 cases found. Connect just one case.
+too many  cases at   once ..
 
 ### disk_and_USB_17
 
-Cannot open the USB interface
+cant open the USB
 
 ### disk_and_USB_18
 
