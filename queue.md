@@ -16,8 +16,8 @@
    - Centered the narrower pup with the case on the left. Verified 400 ms LED transitions across messages and two visual choices with simulated mouse and keyboard input. Offline tests and Universal build passed. Live mouse input unverified.
    - Looped the cable across the screen to the right edge with a loose plug during reconnect. Verified both illustrated layouts on resize and rebuilt the Universal CLI.
 
-6. **Publication** — In progress · Codex · 2026-12-13
-   - Empty public repository created. Verify the cleaned revision and Universal release. Keep previews out of publication.
+6. **Publication** — Done · Codex · 2026-12-13
+   - Published cleaned main and v1.0 at 4848b9c with only the Universal binary attached. Verified the tag, download digest, help and successful temporary cleanup. No hardware run.
 
 ## Ideas
 
