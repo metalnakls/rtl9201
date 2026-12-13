@@ -10,7 +10,7 @@ all: build/rtl9201
 build:
 	mkdir -p $@
 
-build/steps.h: steps.md tools/steps.py | build
+build/steps.h: steps.md tools/steps.py src/messages.h | build
 	python3 -B tools/steps.py steps.md > $@.new
 	mv -f $@.new $@
 

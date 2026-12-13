@@ -38,7 +38,7 @@ the original image goes in `/var/root/Library/Application Support/rtl9201/`. its
 
 ## build
 
-edit [steps.md](steps.md) to change the messages. keep the headings and placeholders. rebuild with `make` to embed the changes.
+edit [steps.md](steps.md) to change the wizard prompts. other messages live in `src/messages.h`. keep the headings and placeholders. rebuild with `make` to embed the changes.
 
 run `make test` for offline tests. `make verify` builds and checks the Universal binary for Apple silicon and Intel Macs running macOS 12 or later. run the commands above from `build/`.
 
